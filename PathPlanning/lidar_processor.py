@@ -5,13 +5,13 @@ import time
 class Lidar_Processor:
     def __init__(
         self,
-        height_limit: float = -10.0,
+        height_limit: float = -12.0,
         voxel_size: float = 0.001,
-        eps: float = 10, #distanza massima entro cui due punti vengono considerati "vicini"
-        min_points: int = 5,
+        eps: float = 5, #distanza massima entro cui due punti vengono considerati "vicini"
+        min_points: int = 10,
         min_radius: float = 2.5,
         max_radius: float = 6.0,
-        max_radial_err: float = 10.9,
+        max_radial_err: float = 1.9,
     ):
         self.height_limit = height_limit
         self.voxel_size = voxel_size
@@ -31,7 +31,8 @@ class Lidar_Processor:
 
         if lidar_data is None or len(lidar_data) == 0:
             if should_log:
-                print("[DEBUG] lidar_data vuoto")
+                pass
+                #print("[DEBUG] lidar_data vuoto")
             return np.empty((0, 3), dtype=np.float32), []
 
         n_raw = len(lidar_data)
@@ -39,14 +40,16 @@ class Lidar_Processor:
         n_height = len(pts)
         if n_height == 0:
             if should_log:
-                print(f"[DEBUG] raw={n_raw} -> 0 dopo height_filter (y < {self.height_limit})")
+                pass
+                #print(f"[DEBUG] raw={n_raw} -> 0 dopo height_filter (y < {self.height_limit})")
             return np.empty((0, 3), dtype=np.float32), []
 
         pts = self.voxel_filter(pts, self.voxel_size)
         n_voxel = len(pts)
         if n_voxel == 0:
             if should_log:
-                print(f"[DEBUG] raw={n_raw}, h={n_height} -> 0 dopo voxel_filter")
+                pass
+                #print(f"[DEBUG] raw={n_raw}, h={n_height} -> 0 dopo voxel_filter")
             return np.empty((0, 3), dtype=np.float32), []
 
         clusters = self.cluster_points(pts, eps=self.eps, min_points=self.min_points)
@@ -104,10 +107,11 @@ class Lidar_Processor:
     def is_cylinder(self, cluster_pts: np.ndarray, debug: bool = False, cluster_id: int = -1):
         if cluster_pts is None or len(cluster_pts) < self.min_points:
             if debug:
-                """print(
-                    f"  [C{cluster_id}] scartato: pochi punti "
-                    f"({0 if cluster_pts is None else len(cluster_pts)} < {self.min_points})"
-                )"""
+                pass
+                #print(
+                #    f"  [C{cluster_id}] scartato: pochi punti "
+                #    f"({0 if cluster_pts is None else len(cluster_pts)} < {self.min_points})"
+                #)
             return None
 
         u = cluster_pts[:, 0].astype(np.float64)
@@ -116,7 +120,8 @@ class Lidar_Processor:
         fit = self._fit_circle_2d_ls(u, v)
         if fit is None:
             if debug:
-                print(f"  [C{cluster_id}] scartato: fit cerchio degenere (r_sq <= 0)")
+                pass
+                #print(f"  [C{cluster_id}] scartato: fit cerchio degenere (r_sq <= 0)")
             return None
 
         cu, cv, radius = fit
@@ -125,26 +130,29 @@ class Lidar_Processor:
 
         if not (self.min_radius <= radius <= self.max_radius):
             if debug:
-                """print(
-                    f"  [C{cluster_id}] scartato per raggio: R={radius:.3f} "
-                    f"fuori [{self.min_radius}, {self.max_radius}], "
-                    f"err={mean_err:.3f}, center=({cu:.2f}, {cv:.2f})"
-                )"""
+                pass
+                #print(
+                #    f"  [C{cluster_id}] scartato per raggio: R={radius:.3f} "
+                #    f"fuori [{self.min_radius}, {self.max_radius}], "
+                #    f"err={mean_err:.3f}, center=({cu:.2f}, {cv:.2f})"
+                #)
             return None
 
         if mean_err > self.max_radial_err:
             if debug:
-                """print(
-                    f"  [C{cluster_id}] scartato per errore radiale: err={mean_err:.3f} > {self.max_radial_err}, "
-                    f"R={radius:.3f}, center=({cu:.2f}, {cv:.2f})"
-                )"""
+                pass
+                #print(
+                #    f"  [C{cluster_id}] scartato per errore radiale: err={mean_err:.3f} > {self.max_radial_err}, "
+                #    f"R={radius:.3f}, center=({cu:.2f}, {cv:.2f})"
+                #)
             return None
 
         if debug:
-            """print(
-                f"  [C{cluster_id}] OK cilindro: R={radius:.3f}, "
-                f"err={mean_err:.3f}, center=({cu:.2f}, {cv:.2f})"
-            )"""
+            pass
+            #print(
+            #    f"  [C{cluster_id}] OK cilindro: R={radius:.3f}, "
+            #    f"err={mean_err:.3f}, center=({cu:.2f}, {cv:.2f})"
+            #)
 
         return {
             "center_xz": (cu, cv),
