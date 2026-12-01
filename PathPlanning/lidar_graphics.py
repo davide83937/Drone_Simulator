@@ -112,26 +112,54 @@ class Graphic_Visualizer:
         if len(vertex_path) < 2:
             return None
 
-        # 1. Estrae le coordinate [x, y, z] dei punti del percorso
-        points = np.array([[v.x, v.y, v.z] for v in vertex_path], dtype=np.float64)
+        points = np.array(
+            [[v.x, v.y, v.z] for v in vertex_path],
+            dtype=np.float64
+        )
 
-        # 2. Crea le coppie di indici consecutivi: [0, 1], [1, 2], ...
-        lines = np.array([[i, i + 1] for i in range(len(vertex_path) - 1)], dtype=np.int32)
+        lines = np.array(
+            [[i, i + 1] for i in range(len(vertex_path) - 1)],
+            dtype=np.int32
+        )
 
-        # 3. Assegna il colore RGB a ogni segmento
         colors = np.tile(color, (len(lines), 1)).astype(np.float64)
 
-        # 4. Crea il LineSet
         line_set = o3d.geometry.LineSet()
         line_set.points = o3d.utility.Vector3dVector(points)
         line_set.lines = o3d.utility.Vector2iVector(lines)
         line_set.colors = o3d.utility.Vector3dVector(colors)
 
-        # 5. Imposta lo spessore della linea e aggiunge alla scena
         self.vis.get_render_option().line_width = line_width
         self.add_object(line_set)
 
+        self.path_line_set = line_set
+
         return line_set
+
+    def update_path_lines(self, vertex_path, color=(0.0, 0.0, 1.0)):
+
+        if len(vertex_path) < 2:
+            return
+
+        points = np.array(
+            [[v.x, v.y, v.z] for v in vertex_path],
+            dtype=np.float64
+        )
+
+        lines = np.array(
+            [[i, i + 1] for i in range(len(vertex_path) - 1)],
+            dtype=np.int32
+        )
+
+        colors = np.tile(color, (len(lines), 1)).astype(np.float64)
+
+        self.path_line_set.points = o3d.utility.Vector3dVector(points)
+        self.path_line_set.lines = o3d.utility.Vector2iVector(lines)
+        self.path_line_set.colors = o3d.utility.Vector3dVector(colors)
+
+        self.vis.update_geometry(self.path_line_set)
+        self.vis.poll_events()
+        self.vis.update_renderer()
 
     def create_sphere(self, x, y, z, radius=1.0, color=(1.0, 1.0, 0.0)):
         mesh = o3d.geometry.TriangleMesh.create_sphere(radius=radius)
@@ -191,7 +219,7 @@ class Graphic_Visualizer:
             self.vis.get_render_option().point_size = point_size
             self.vis.update_geometry(self.grid_pcd)
 
-    def loop(self, queue, change, list_vertex):
+    def loop(self, queue, change, change_path, list_vertex, list_vertex_path):
         while self.vis.poll_events():
             while True:
                 try:
@@ -204,6 +232,10 @@ class Graphic_Visualizer:
                     if change[0]:
                         self.update_point_cloud(list_vertex)
                         change[0] = False
+                    if change_path[0]:
+                        self.update_path_lines(list_vertex_path)
+                        change_path[0] = False
+
 
                 except Empty:
                     break

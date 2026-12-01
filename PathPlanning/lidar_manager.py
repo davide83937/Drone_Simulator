@@ -69,7 +69,7 @@ class Lidar_Server(Thread):
                 transformed_points, cylinders = self.lidar_processor.process(transformed_points)
 
                 for cyl in cylinders:
-                    self.change[0] = self.path_manager.update_vertex_list_cylinder(cyl, margin=3.0)
+                    self.change[0] = self.path_manager.update_vertex_list_cylinder(cyl, margin=5.0)
                     if self.change[0]:
                         print("CAMBIAMENTO")
                         self.sender.cylinder_found(cyl)

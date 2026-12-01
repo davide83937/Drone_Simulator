@@ -161,7 +161,8 @@ class WaypointSender(Node):
 
         print(f"posX={pos[0]}, posY={pos[1]}, posZ={pos[2]}")
 
-        #self.panto_planning.process_recalculating(self.index_traslate, pos)
+        self.panto_planning.process_recalculating(self.index, pos)
+        self.send_next_waypoint()
 
     def send_next_waypoint(self):
 

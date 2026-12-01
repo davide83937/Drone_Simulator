@@ -1,3 +1,4 @@
+import heapq
 import math
 
 from PathPlanning.getObstacles import get_obstacles_path_manager
@@ -51,6 +52,8 @@ class PantoPlanning:
         self.end_vertex = end_vertex
         self.path_manager = path_manager
         self.list_commands = []
+        self.change_path = []
+        self.change_path.append(False)
 
 
     def add_vertex_in_path(self, v):
@@ -275,13 +278,15 @@ class PantoPlanning:
 
         self.list_commands = new_path
 
-    def cylinder_found(self, cylinder, margin=10.0):
+    def cylinder_found(self, cylinder, margin=3.0):
 
         cx, cz = cylinder["center_xz"]
         radius = float(cylinder["radius"])
 
         found = False
         previous_vertex = None
+
+        self.colliding_vertex_indices = set()
 
         for command in self.list_commands:
 
@@ -290,13 +295,23 @@ class PantoPlanning:
 
             current_vertex = command.vertex
 
-            # Controllo vertice della traiettoria
+            # Recupero indice del vertice nel path originale
+            vertex_index = next(
+                (i for i, v in enumerate(self.list_vertex_path)
+                 if v is current_vertex),
+                None
+            )
+
+            # Controllo vertice
             dx = cx - current_vertex.x
             dz = cz - current_vertex.z
 
             if dx ** 2 + dz ** 2 <= radius ** 2:
-                print(f"Sovrapposizione con vertice: ({current_vertex.x}, {current_vertex.z})")
+                print(f"Sovrapposizione con vertice: {vertex_index}")
                 found = True
+
+                if vertex_index is not None:
+                    self.colliding_vertex_indices.add(vertex_index)
 
             if previous_vertex is not None:
 
@@ -305,20 +320,14 @@ class PantoPlanning:
 
                 theta = math.radians(command.angle)
 
-                # Versore perpendicolare alla traiettoria
                 nx = math.cos(theta)
                 nz = math.sin(theta)
 
-                # Quattro vertici del rettangolo
                 P1 = (A.x + margin * nx, A.z + margin * nz)
                 P2 = (A.x - margin * nx, A.z - margin * nz)
                 P3 = (B.x - margin * nx, B.z - margin * nz)
                 P4 = (B.x + margin * nx, B.z + margin * nz)
 
-                #print(f"\nTraiettoria rettangolo: A=({A.x}, {A.z}), B=({B.x}, {B.z})")
-                #print(f"Vertici rettangolo: {P1}, {P2}, {P3}, {P4}")
-
-                # Centro del cerchio in coordinate locali del rettangolo
                 ux = math.sin(theta)
                 uz = -math.cos(theta)
 
@@ -328,17 +337,18 @@ class PantoPlanning:
                 longitudinal = dx * ux + dz * uz
                 lateral = dx * nx + dz * nz
 
-                # Intersezione tra cerchio e rettangolo
+                length = math.sqrt(
+                    (B.x - A.x) ** 2 + (B.z - A.z) ** 2
+                )
+
                 inside = (
-                        0 <= longitudinal <= math.sqrt((B.x - A.x) ** 2 + (B.z - A.z) ** 2)
+                        0 <= longitudinal <= length
                         and -margin <= lateral <= margin
                 )
 
-                if inside:
-                    print("CERCHIO INTERSECA IL RETTANGOLO")
-                    found = True
-                else:
-                    # Controllo distanza dai quattro lati
+                collision = inside
+
+                if not inside:
                     corners = [P1, P2, P3, P4]
 
                     for i in range(4):
@@ -348,20 +358,185 @@ class PantoPlanning:
                         sx = x2 - x1
                         sz = z2 - z1
 
-                        t = ((cx - x1) * sx + (cz - z1) * sz) / (sx ** 2 + sz ** 2)
+                        denominator = sx * sx + sz * sz
+
+                        if denominator == 0:
+                            continue
+
+                        t = ((cx - x1) * sx + (cz - z1) * sz) / denominator
                         t = max(0.0, min(1.0, t))
 
                         px = x1 + t * sx
                         pz = z1 + t * sz
 
                         if (cx - px) ** 2 + (cz - pz) ** 2 <= radius ** 2:
-                            print("CERCHIO INTERSECA IL RETTANGOLOO")
-                            found = True
+                            collision = True
                             break
+
+                if collision:
+                    print(f"CERCHIO INTERSECA IL SEGMENTO: {vertex_index}")
+                    found = True
+
+                    # Il segmento A-B viene identificato con l'indice
+                    # del suo vertice finale B nel path originale.
+                    if vertex_index is not None:
+                        self.colliding_vertex_indices.add(vertex_index)
 
             previous_vertex = current_vertex
 
+        self.colliding_vertex_indices = sorted(self.colliding_vertex_indices)
+
+        print("Indici dei vertici coinvolti:", self.colliding_vertex_indices)
+
         return found
+
+    def nearest_vertex(self, point):
+        free_vertexes = [v for v in self.path_manager.vertexes if v.free]
+        return min(
+            free_vertexes,
+            key=lambda v: (v.x - point.x) ** 2 + (v.z - point.z) ** 2
+        )
+
+    def dijkstra_2d(self, start: vertex, end: vertex):
+
+        free_vertexes = [
+            v for v in self.path_manager.vertexes if v.free
+        ]
+
+        # Indicizza i vertici liberi tramite le coordinate X-Z
+        vertex_map = {
+            (v.x, v.z): v
+            for v in free_vertexes
+        }
+
+        start_key = (start.x, start.z)
+        end_key = (end.x, end.z)
+
+        if start_key not in vertex_map or end_key not in vertex_map:
+            print("ERRORE: start o end non presenti tra i vertici liberi")
+            print(f"Start: {start_key}, presente: {start_key in vertex_map}")
+            print(f"End: {end_key}, presente: {end_key in vertex_map}")
+            return []
+
+        directions = [
+            (-1, 0), (1, 0),
+            (0, -1), (0, 1),
+            (-1, -1), (-1, 1),
+            (1, -1), (1, 1)
+        ]
+
+        distances = {start_key: 0.0}
+        came_from = {start_key: None}
+
+        queue = [(0.0, start_key)]
+
+        while queue:
+
+            current_dist, current_key = heapq.heappop(queue)
+
+            if current_dist > distances[current_key]:
+                continue
+
+            if current_key == end_key:
+                path = []
+                while current_key is not None:
+                    path.append(vertex_map[current_key])
+                    current_key = came_from[current_key]
+
+                path.reverse()
+                return path
+
+            current_x, current_z = current_key
+
+            for dx, dz in directions:
+
+                next_key = (
+                    current_x + dx * self.path_manager.step,
+                    current_z + dz * self.path_manager.step
+                )
+
+                neighbor = vertex_map.get(next_key)
+
+                if neighbor is None:
+                    continue
+
+                cost = math.sqrt(
+                    (neighbor.x - current_x) ** 2 +
+                    (neighbor.z - current_z) ** 2
+                )
+
+                new_dist = current_dist + cost
+
+                if new_dist < distances.get(next_key, float("inf")):
+                    distances[next_key] = new_dist
+                    came_from[next_key] = current_key
+
+                    heapq.heappush(queue, (new_dist, next_key))
+
+        print("Dijkstra: destinazione non raggiungibile")
+        return []
+
+    def simplify_path(self, path):
+
+        if len(path) <= 2:
+            return path
+
+        simplified = [path[0]]
+
+        for i in range(1, len(path) - 1):
+
+            prev = path[i - 1]
+            curr = path[i]
+            next_v = path[i + 1]
+
+            dx1 = curr.x - prev.x
+            dz1 = curr.z - prev.z
+
+            dx2 = next_v.x - curr.x
+            dz2 = next_v.z - curr.z
+
+            # Se cambia direzione, mantieni il punto
+            if dx1 * dz2 != dz1 * dx2:
+                simplified.append(curr)
+
+        simplified.append(path[-1])
+
+        return simplified
+
+    def process_recalculating(self, index, pos):
+
+
+        if not self.colliding_vertex_indices:
+            print("Ricalcolo annullato: nessun vertice in collisione.")
+            return
+
+        max_index = max(self.colliding_vertex_indices)
+
+        current_vertex = vertex(x=pos[0], y=pos[1], z=pos[2])
+        target_vertex = self.list_vertex_path[max_index]
+        print(f"Target vertex: x={target_vertex.x}, z={target_vertex.z}")
+        current_vertex= self.nearest_vertex(current_vertex)
+        print(f"Current vertex: x={current_vertex.x}, z={current_vertex.z}")
+        new_path = self.dijkstra_2d(current_vertex, target_vertex)
+        new_path = self.simplify_path(new_path)
+        print(f"Index = {index}")
+        # Sostituisce i vertici da index a max_index - 1
+        self.list_vertex_path[index:max_index] = new_path
+        self.add_rotation_angles()
+        self.change_path[0]=True
+        print("\n========== RICALCOLO PERCORSO ==========")
+
+        print(f"Lunghezza new_path (Dijkstra): {len(new_path)}")
+        print("Punti calcolati da Dijkstra:")
+        for i, v in enumerate(new_path):
+            print(f"  [{i}] x={v.x}, y={v.y}, z={v.z}")
+
+        print(f"\nLunghezza nuovo list_vertex_path: {len(self.list_vertex_path)}")
+        print("Nuovi punti del percorso:")
+        for i, v in enumerate(self.list_vertex_path):
+            print(f"  [{i}] x={v.x}, y={v.y}, z={v.z}")
+
+        print("========================================\n")
 
 
     def run(self):

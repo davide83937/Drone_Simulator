@@ -161,5 +161,5 @@ if __name__ == "__main__":
     ros_thread.start()
     sender.send_next_waypoint()
 
-    gv.loop(lidar_server.my_queue, lidar_server.change, pm.vertexes)
+    gv.loop(lidar_server.my_queue, lidar_server.change, pp.change_path, pm.vertexes, pp.list_vertex_path)
     gv.set_top_down_view()
