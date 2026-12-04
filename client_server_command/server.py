@@ -72,6 +72,7 @@ class MoveRobotServer(Node):
                     return result
                 time.sleep(0.05)
         elif type == 2: #ROTATION
+            print(f"target_value: {target}")
             self.launch_command_rotation(target)
             while True:
                 err = abs((target - self.state.yaw_magnetometer + 180.0) % 360.0 - 180.0)

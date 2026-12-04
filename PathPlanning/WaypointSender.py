@@ -1,5 +1,30 @@
 
 import os
+
+# --- CONFIGURAZIONE AMBIENTE ROS 2 WINDOWS ---
+extra_dll_dirs = [
+    r"C:\Users\david\OneDrive\Desktop\ros2-windows\install\custom_interfaces\bin",
+    r"C:\Users\david\OneDrive\Desktop\ros2-windows\bin",
+    r"C:\Users\david\OneDrive\Desktop\ros2-windows\.pixi\envs\default\bin",
+    r"C:\Users\david\OneDrive\Desktop\ros2-windows\.pixi\envs\default\Library\bin",
+]
+
+DLL_HANDLES = []
+
+for directory in extra_dll_dirs:
+    if os.path.isdir(directory):
+        DLL_HANDLES.append(os.add_dll_directory(directory))
+        os.environ["PATH"] = directory + os.pathsep + os.environ.get("PATH", "")
+
+prefix_path = (
+    r"C:\Users\david\OneDrive\Desktop\ros2-windows\install\custom_interfaces;"
+    r"C:\Users\david\OneDrive\Desktop\ros2-windows"
+)
+os.environ["AMENT_PREFIX_PATH"] = prefix_path
+
+
+
+
 import numpy as np
 
 from rclpy.callback_groups import ReentrantCallbackGroup
@@ -12,25 +37,6 @@ from custom_interfaces.action import TraslateCommand
 from custom_interfaces.action import StopCommand
 from custom_interfaces.action import UnidimensionalCommand
 
-
-# --- CONFIGURAZIONE AMBIENTE ROS 2 WINDOWS ---
-extra_dll_dirs = [
-    r"C:\Users\david\OneDrive\Desktop\ros2-windows\install\custom_interfaces\bin",
-    r"C:\Users\david\OneDrive\Desktop\ros2-windows\bin",
-    r"C:\Users\david\OneDrive\Desktop\ros2-windows\.pixi\envs\default\bin",
-    r"C:\Users\david\OneDrive\Desktop\ros2-windows\.pixi\envs\default\Library\bin",
-]
-
-for directory in extra_dll_dirs:
-    if os.path.isdir(directory):
-        os.add_dll_directory(directory)
-        os.environ["PATH"] = directory + os.pathsep + os.environ.get("PATH", "")
-
-prefix_path = (
-    r"C:\Users\david\OneDrive\Desktop\ros2-windows\install\custom_interfaces;"
-    r"C:\Users\david\OneDrive\Desktop\ros2-windows"
-)
-os.environ["AMENT_PREFIX_PATH"] = prefix_path
 
 
 class WaypointSender(Node):
@@ -66,12 +72,15 @@ class WaypointSender(Node):
 
         self.drone_pos = np.array([0, 0, 0])
         self.drone_yaw = 0
+        self.vision_mode = False
 
     def pos_callback(self, msg):
         self.drone_pos = np.array([msg.x, msg.y, msg.z])
 
     def rot_callback(self, msg):
         self.drone_yaw = np.radians(msg.z)
+        #print(f"YAW RAD: {self.drone_yaw}")
+        #print(f"YAW DEG: {np.degrees(self.drone_yaw)}")
 
     def get_pos(self):
         return self.drone_pos
@@ -165,47 +174,47 @@ class WaypointSender(Node):
         self.send_next_waypoint()
 
     def send_next_waypoint(self):
+        if not self.vision_mode:
+            commands = self.panto_planning.list_commands
 
-        commands = self.panto_planning.list_commands
-
-        if self.index >= len(commands):
-            print("[DEBUG] Tutti i comandi completati")
-            return
-
-        command: Command = commands[self.index]
-
-        # Operazione 0: rotazione
-        if self.action_index == 0:
-            if command.angle is not None:
-                self.send_unidimensional("rotate", command.angle)
+            if self.index >= len(commands):
+                print("[DEBUG] Tutti i comandi completati")
                 return
 
-            self.action_index += 1
+            command: Command = commands[self.index]
 
-        # Operazione 1: quota
-        if self.action_index == 1:
-            if command.altitude is not None:
-                self.send_unidimensional("altitude", command.altitude)
-                return
+            # Operazione 0: rotazione
+            if self.action_index == 0:
+                if command.angle is not None:
+                    self.send_unidimensional("rotate", command.angle)
+                    return
 
-            self.action_index += 1
+                self.action_index += 1
 
-        # Operazione 2: traslazione
-        if self.action_index == 2:
-            if command.vertex is not None:
-                self.send_traslate(
-                    command.vertex.x,
-                    command.vertex.z
-                )
-                return
+            # Operazione 1: quota
+            if self.action_index == 1:
+                if command.altitude is not None:
+                    self.send_unidimensional("altitude", command.altitude)
+                    return
 
-            self.action_index += 1
+                self.action_index += 1
 
-        # Comando terminato: passa al successivo
-        self.index += 1
-        self.action_index = 0
+            # Operazione 2: traslazione
+            if self.action_index == 2:
+                if command.vertex is not None:
+                    self.send_traslate(
+                        command.vertex.x,
+                        command.vertex.z
+                    )
+                    return
 
-        self.send_next_waypoint()
+                self.action_index += 1
+
+            # Comando terminato: passa al successivo
+            self.index += 1
+            self.action_index = 0
+
+            self.send_next_waypoint()
 
     def cylinder_found(self, cylinder):
         detected = self.panto_planning.cylinder_found(cylinder)

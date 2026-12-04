@@ -1,5 +1,12 @@
+import math
+
 import cv2
 import numpy as np
+
+from PathPlanning import WaypointSender
+from control_lib.pid import PID
+
+X_CAMERA_CENTER = 320
 
 def get_center(contour):
     """Calcola il baricentro di un contorno tramite i momenti."""
@@ -80,3 +87,25 @@ def check_white_box_near_smoke(smoke_center, white_boxes, max_distance=250):
                 closest_box = box
 
     return (closest_box is not None), closest_box
+
+def distance_camera_smoke(cx):
+    distance = X_CAMERA_CENTER - cx
+    return distance
+
+def command_rotate_toward_smoke(distance, pid:PID, server:WaypointSender.WaypointSender):
+    pid.evaluate_error(0.0, distance)
+    pid.evaluate_error_kp()
+    error = pid.evaluate_total_error()
+    print("error: ", error)
+    return error
+
+def command_traslate_toward_smoke(angle, actual_x, actual_z):
+    step = 50
+    x = actual_x + step * math.sin(angle)
+    z = actual_z - step * math.cos(angle)
+    print("actual_x: ", actual_x)
+    print("actual_z: ", actual_z)
+    print("x: ", x)
+    print("z: ", z)
+    return x, z
+

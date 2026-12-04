@@ -1,6 +1,7 @@
 # --- 1. CONFIGURAZIONE AMBIENTE ROS 2 (DEVE ESSERE LA PRIMA COSA IN ABSOLUTE) ---
 import os
 
+from ComputerVision.server import VisionServer
 from PathPlanning.lidar_processor import Lidar_Processor
 
 extra_dll_dirs = [
@@ -136,6 +137,7 @@ if __name__ == "__main__":
     pcd = gv.insert_point_cloud(pm.vertexes, point_size=2.0)
     gv.insert_path_lines(pp.list_vertex_path, color=(0.0, 0.0, 1.0), line_width=5.0)
     gv.set_top_down_view()
+
     print(f"LUNGHEZZA: {len(pp.list_vertex_path)}")
     i = 0
     for v in pp.list_vertex_path:
@@ -149,7 +151,7 @@ if __name__ == "__main__":
     #gv.set_top_down_view()
     rclpy.init()
     sender = WaypointSender(pp)
-
+    vision = VisionServer(sender)
     lidar_processor = Lidar_Processor()
     lidar_server = Lidar_Server(sender, lidar_processor, pm)
     lidar_server.start()
@@ -159,6 +161,7 @@ if __name__ == "__main__":
 
     ros_thread = threading.Thread(target=executor.spin, daemon=True)
     ros_thread.start()
+    vision.start()
     sender.send_next_waypoint()
 
     gv.loop(lidar_server.my_queue, lidar_server.change, pp.change_path, pm.vertexes, pp.list_vertex_path)
