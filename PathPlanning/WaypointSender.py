@@ -88,13 +88,13 @@ class WaypointSender(Node):
     def get_yaw(self):
         return self.drone_yaw
 
-    def send_traslate(self, x, z):
+    def send_traslate(self, x, z , y=0.0):
         self._action_traslate_client.wait_for_server()
-
+        print(f"ALTEZZA INVIATA: y={y}")
         goal_msg = TraslateCommand.Goal()
         goal_msg.target_position = Vector3(
             x=float(x),
-            y=0.0,
+            y=y,
             z=float(z)
         )
 
@@ -172,6 +172,10 @@ class WaypointSender(Node):
 
         self.panto_planning.process_recalculating(self.index, pos)
         self.send_next_waypoint()
+
+
+    def terminate_commands(self):
+        self.index = len(self.panto_planning.list_commands)
 
     def send_next_waypoint(self):
         if not self.vision_mode:

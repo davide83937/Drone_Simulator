@@ -124,3 +124,5 @@ def check_centering(cx, cy, frame_w, frame_h, tolerance=60):
     dist_from_center = np.hypot(cx - center_screen_x, cy - center_screen_y)
     is_centered = dist_from_center <= tolerance
     return is_centered, (center_screen_x, center_screen_y), int(dist_from_center)
+
+

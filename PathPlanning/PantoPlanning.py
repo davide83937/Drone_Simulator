@@ -278,7 +278,7 @@ class PantoPlanning:
 
         self.list_commands = new_path
 
-    def cylinder_found(self, cylinder, margin=3.0):
+    def cylinder_found(self, cylinder, margin=7.0):
 
         cx, cz = cylinder["center_xz"]
         radius = float(cylinder["radius"])
@@ -519,9 +519,11 @@ class PantoPlanning:
         print(f"Current vertex: x={current_vertex.x}, z={current_vertex.z}")
         new_path = self.dijkstra_2d(current_vertex, target_vertex)
         new_path = self.simplify_path(new_path)
+
         print(f"Index = {index}")
         # Sostituisce i vertici da index a max_index - 1
         self.list_vertex_path[index:max_index] = new_path
+        self.smooth_path()
         self.add_rotation_angles()
         self.change_path[0]=True
         print("\n========== RICALCOLO PERCORSO ==========")

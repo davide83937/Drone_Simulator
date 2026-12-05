@@ -34,7 +34,8 @@ class MoveRobotServer(Node):
     def traslate_callback(self, goal_handle):
         target_position = goal_handle.request.target_position
         print(f'target_position: {target_position}')
-        self.launch_command_traslate(target_position.x, target_position.z)
+
+        self.launch_command_traslate(target_position.x, target_position.z, target_position.y)
         result = TraslateCommand.Result()
         while True:
             dist = math.hypot(target_position.x - self.state.pos_x, target_position.z - self.state.pos_y)
@@ -83,9 +84,11 @@ class MoveRobotServer(Node):
                 time.sleep(0.05)
 
 
-    def launch_command_traslate(self, target_x, target_y):
+    def launch_command_traslate(self, target_x, target_y, target_z=0.0):
+            if(target_z == 0.0):
+                target_z = self.state.pos_z
             self.drone_control_scheme.start(
-                y_start=self.state.pos_z, y_end=self.state.pos_z,
+                y_start=self.state.pos_z, y_end=target_z,
                 z_start=-self.state.pos_y, x_start=self.state.pos_x,
                 z_end=-target_y, x_end=target_x,
                 ang_start=math.radians(self.state.yaw_magnetometer), ang_end=math.radians(self.state.yaw_magnetometer)
@@ -114,6 +117,14 @@ class MoveRobotServer(Node):
             y_start=self.state.pos_z, y_end=self.state.pos_z,
             z_start=-self.state.pos_y, x_start=self.state.pos_x,
             z_end=-self.state.pos_y, x_end=self.state.pos_x,
+            ang_start=math.radians(self.state.yaw_magnetometer), ang_end=math.radians(self.state.yaw_magnetometer),
+        )
+
+    def launch_command_3D(self,  target_x, target_y, target_altitude):
+        self.drone_control_scheme.start(
+            y_start=self.state.pos_z, y_end=target_altitude,
+            z_start=-self.state.pos_y, x_start=self.state.pos_x,
+            z_end=-target_y, x_end=target_x,
             ang_start=math.radians(self.state.yaw_magnetometer), ang_end=math.radians(self.state.yaw_magnetometer),
         )
 

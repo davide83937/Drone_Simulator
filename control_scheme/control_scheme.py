@@ -64,7 +64,7 @@ class droneControlScheme(controlScheme):
         self.roll_PI = pid.PID(2.5, 0.3, 0.8, 0)
 
         self.pitch_P = pid.PID(1.5, 0, 0, 0)
-        self.pitch_PI = pid.PID(1.1, 0.3, 1.0, 0)
+        self.pitch_PI = pid.PID(1.0, 0.3, 1.0, 0)
 
 
 #---------------------------------------------------------------------------------------------------------

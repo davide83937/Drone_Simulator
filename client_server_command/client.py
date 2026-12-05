@@ -1,7 +1,10 @@
-import math
+
+import threading
 import os
 
-# Registra i percorsi binari contenenti le DLL di ROS 2 e delle interfacce custom
+import numpy as np
+
+# CONFIGURAZIONE ROS 2 WINDOWS
 extra_dll_dirs = [
     r"C:\Users\david\OneDrive\Desktop\ros2-windows\install\custom_interfaces\bin",
     r"C:\Users\david\OneDrive\Desktop\ros2-windows\bin",
@@ -9,89 +12,237 @@ extra_dll_dirs = [
     r"C:\Users\david\OneDrive\Desktop\ros2-windows\.pixi\envs\default\Library\bin",
 ]
 
+DLL_HANDLES = []
+
 for directory in extra_dll_dirs:
     if os.path.isdir(directory):
-        os.add_dll_directory(directory)
+        DLL_HANDLES.append(os.add_dll_directory(directory))
         os.environ["PATH"] = directory + os.pathsep + os.environ.get("PATH", "")
 
-# Assicura la variabile AMENT_PREFIX_PATH per la localizzazione delle risorse
 prefix_path = (
     r"C:\Users\david\OneDrive\Desktop\ros2-windows\install\custom_interfaces;"
     r"C:\Users\david\OneDrive\Desktop\ros2-windows"
 )
-os.environ.setdefault("AMENT_PREFIX_PATH", prefix_path)
+
+os.environ["AMENT_PREFIX_PATH"] = prefix_path
 
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.node import Node
+from rclpy.callback_groups import ReentrantCallbackGroup
 
-from custom_interfaces.action import MoveAxis
 from geometry_msgs.msg import Vector3
 
+from custom_interfaces.action import TraslateCommand
+from custom_interfaces.action import StopCommand
+from custom_interfaces.action import UnidimensionalCommand
+
+
 class MoveAxisClient(Node):
+
     def __init__(self):
-        super().__init__('move_axis_client')
-        self._action_client = ActionClient(self, MoveAxis, 'move_robot')
+        super().__init__('waypoint_sender')
 
-    def send_goal(self, target_x, target_y, target_z,  target_theta):
-        self._action_client.wait_for_server()
-        self._action_client.wait_for_server()
+        self.cb_group = ReentrantCallbackGroup()
 
-        goal_msg = MoveAxis.Goal()
-        goal_msg._target_position = Vector3(x=target_x, y=target_y, z=target_z)
-        goal_msg.target_rotation = math.radians(target_theta)
-        self.get_logger().info(f'Invio goal: Target({target_x}, {target_y}, {target_z}) a rotazione {target_theta}')
-
-        send_goal_future = self._action_client.send_goal_async(
-            goal_msg,
-            feedback_callback=self.feedback_callback
+        self._action_traslate_client = ActionClient(
+            self, TraslateCommand, 'traslate',
+            callback_group=self.cb_group
         )
-        send_goal_future.add_done_callback(self.goal_response_callback)
 
+        self._action_stop_client = ActionClient(
+            self, StopCommand, 'stop',
+            callback_group=self.cb_group
+        )
 
-    def goal_response_callback(self, future):
-        goal_handle = future.result()
-        if not goal_handle.accepted:
-            self.get_logger().info('Target non valido')
+        self._action_unidimensional_client = ActionClient(
+            self, UnidimensionalCommand, 'uni',
+            callback_group=self.cb_group
+        )
+
+        self.index = 0
+        self.index_traslate = 0
+        self.action_index = 0
+
+        self.drone_pos = np.array([0, 0, 0])
+        self.drone_yaw = 0
+        self.vision_mode = False
+
+    # TRASLAZIONE
+    def send_traslate(self, x, z, y=0.0):
+
+        if not self._action_traslate_client.server_is_ready():
+            print("Server traslazione non disponibile!")
             return
 
-        self.get_logger().info("Il server ha accettato il goal, esecuzione in corso...")
+        goal_msg = TraslateCommand.Goal()
+
+        goal_msg.target_position = Vector3(
+            x=float(x),
+            y=float(y),
+            z=float(z)
+        )
+
+        print(f"Sending traslate command: x={x}, z={z}, y={y}")
+
+        send_goal_future = self._action_traslate_client.send_goal_async(
+            goal_msg
+        )
+
+        send_goal_future.add_done_callback(self._on_goal_accepted)
+
+    # ROTAZIONE / ALTITUDINE
+    def send_unidimensional(self, command_type, num):
+
+        if not self._action_unidimensional_client.server_is_ready():
+            print("Server comando unidimensionale non disponibile!")
+            return
+
+        goal_msg = UnidimensionalCommand.Goal()
+
+        if command_type == "rotate":
+            goal_msg.axis_type = UnidimensionalCommand.Goal.AXIS_ROTATION
+
+        elif command_type == "altitude":
+            goal_msg.axis_type = UnidimensionalCommand.Goal.AXIS_ALTITUDE
+
+        else:
+            raise ValueError(f"Tipo di comando sconosciuto: {command_type}")
+
+        goal_msg.target_value = int(round(num))
+
+        print(f"Sending {command_type} command: {num}")
+
+        send_goal_future = self._action_unidimensional_client.send_goal_async(
+            goal_msg
+        )
+
+        send_goal_future.add_done_callback(self._on_goal_accepted)
+
+    # GESTIONE GOAL
+    def _on_goal_accepted(self, future):
+
+        goal_handle = future.result()
+
+        if not goal_handle.accepted:
+            print("Goal rifiutato dal server!")
+            return
+
+        print("Goal accettato dal server!")
+
         result_future = goal_handle.get_result_async()
-        result_future.add_done_callback(self.get_result_callback)
 
-    def feedback_callback(self, feedback_msg):
-        fb = feedback_msg.feedback
-        self.get_logger().info(
-            f'Avanzamento: {fb.progress_percentage:.1f}% -> '
-            f'Pos: ({fb.current_position.x:.2f}, {fb.current_position.y:.2f}, {fb.current_position.z:.2f}'
-            f'Rot: ({fb.current_rotation})'
+        result_future.add_done_callback(
+            self.on_waypoint_completed
         )
 
-    def get_result_callback(self, future):
-        result = future.result().result
-        status = future.result().status
-        self.get_logger().info(f'Stato finale: {status}')
-        self.get_logger().info(
-            f'Risultato: Success={result.success}, Msg="{result.message}", '
-            f'Posizione Finale: ({result.final_position.x:.2f}, '
-            f'{result.final_position.y:.2f}, {result.final_position.z:.2f})'
-            f'{result.final_rotation:.2f}'
+    def on_waypoint_completed(self, future):
+
+        wrapped_result = future.result()
+
+        print(f"Comando completato. Status: {wrapped_result.status}")
+
+        result = wrapped_result.result
+
+        if hasattr(result, "success"):
+            print(f"Success: {result.success}")
+
+        if hasattr(result, "message"):
+            print(f"Messaggio: {result.message}")
+
+    # STOP
+    def send_stop(self):
+
+        if not self._action_stop_client.server_is_ready():
+            print("Server stop non disponibile!")
+            return
+
+        goal_msg = StopCommand.Goal()
+        goal_msg.emergency_stop = True
+        goal_msg.reason = ""
+
+        print("Sending stop command")
+
+        send_goal_future = self._action_stop_client.send_goal_async(
+            goal_msg
         )
-        rclpy.shutdown()
+
+        send_goal_future.add_done_callback(self._on_goal_accepted)
+
+
+def input_loop(client):
+
+    while rclpy.ok():
+
+        try:
+            print("\n--- COMANDI DRONE ---")
+            print("1 - Traslazione")
+            print("2 - Rotazione")
+            print("3 - Variazione quota")
+            print("4 - Stop")
+
+            choice = input("Seleziona comando: ").strip()
+
+            if choice == "1":
+
+                x = float(input("Inserisci x: "))
+                y = float(input("Inserisci y: "))
+                z = float(input("Inserisci z: "))
+
+                client.send_traslate(x, z, y)
+
+            elif choice == "2":
+
+                angle = float(input("Inserisci angolo di rotazione: "))
+
+                client.send_unidimensional("rotate", angle)
+
+            elif choice == "3":
+
+                altitude = float(input("Inserisci quota: "))
+
+                client.send_unidimensional("altitude", altitude)
+
+            elif choice == "4":
+
+                client.send_stop()
+
+            else:
+                print("Comando non valido!")
+
+        except ValueError:
+            print("Inserisci valori numerici!")
+
+        except EOFError:
+            break
 
 
 def main(args=None):
+
     rclpy.init(args=args)
+
     client = MoveAxisClient()
-    x = float(input("Inserisci x: "))
-    y = float(input("Inserisci y: "))
-    z = float(input("Inserisci z: "))
-    rotation = float(input("Inserisci rot: "))
-    client.send_goal(x, y, z, rotation)
-    rclpy.spin(client)
+
+    input_thread = threading.Thread(
+        target=input_loop,
+        args=(client,),
+        daemon=True
+    )
+
+    input_thread.start()
+
+    try:
+        rclpy.spin(client)
+
+    except KeyboardInterrupt:
+        pass
+
+    finally:
+        client.destroy_node()
+
+        if rclpy.ok():
+            rclpy.shutdown()
+
 
 if __name__ == '__main__':
-    while True:
-        main()
-
-
+    main()

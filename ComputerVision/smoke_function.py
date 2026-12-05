@@ -7,6 +7,7 @@ from PathPlanning import WaypointSender
 from control_lib.pid import PID
 
 X_CAMERA_CENTER = 320
+Z_CAMERA_CENTER = 160
 
 def get_center(contour):
     """Calcola il baricentro di un contorno tramite i momenti."""
@@ -92,6 +93,14 @@ def distance_camera_smoke(cx):
     distance = X_CAMERA_CENTER - cx
     return distance
 
+def distance_camera_box(cx, cz):
+    distance_x = cx - X_CAMERA_CENTER
+    distance_z = cz - Z_CAMERA_CENTER
+    distance = math.sqrt(distance_x ** 2 + distance_z ** 2)
+
+    print(f"Scostamento assoluto dal centro: {distance:.2f} px")
+    return distance_x, distance_z, distance
+
 def command_rotate_toward_smoke(distance, pid:PID, server:WaypointSender.WaypointSender):
     pid.evaluate_error(0.0, distance)
     pid.evaluate_error_kp()
@@ -100,12 +109,40 @@ def command_rotate_toward_smoke(distance, pid:PID, server:WaypointSender.Waypoin
     return error
 
 def command_traslate_toward_smoke(angle, actual_x, actual_z):
-    step = 50
+    step = 25
     x = actual_x + step * math.sin(angle)
     z = actual_z - step * math.cos(angle)
+    #print("actual_x: ", actual_x)
+    #print("actual_z: ", actual_z)
+    #print("x: ", x)
+    #print("z: ", z)
+    return x, z
+
+def command_traslate_toward_box(pid_x:PID, pid_z:PID, distance_x, distance_z, angle, actual_x, actual_z):
+    pid_x.evaluate_error(0.0, distance_x)
+    pid_x.evaluate_error_kp()
+    pid_x.saturation_p(-2, 2)
+    error_x = pid_x.evaluate_total_error()
+
+    pid_z.evaluate_error(0.0, distance_z)
+    pid_z.evaluate_error_kp()
+    pid_z.saturation_p(-2, 2)
+    error_z = pid_z.evaluate_total_error()
+
+    dx = error_x * math.cos(angle) - error_z * math.sin(angle)
+    dz = -error_x * math.sin(angle) - error_z * math.cos(angle)
+
+    x = actual_x - dx
+    z = actual_z - dz
     print("actual_x: ", actual_x)
     print("actual_z: ", actual_z)
+    print("error_x: ", error_x)
+    print("error_z: ", error_z)
     print("x: ", x)
     print("z: ", z)
     return x, z
+
+
+
+
 
